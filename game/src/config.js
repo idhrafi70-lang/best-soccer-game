@@ -34,6 +34,25 @@ export const FORMATION = [
 ];
 export const AWAY_NAMES = ['Timo', 'Reno', 'Fajar', 'Ilham', 'Bagas'];
 
+/** Selectable home shapes (menu, keys 3/4/5). Anchors for the four outfield
+    slots [DF, DF, FW, FW]; the goalkeeper never moves. Balanced is the
+    classic 2-2, Attack pushes a defender into midfield (1-2-1), Defend
+    drops a forward back to shield the box (3-1). */
+export const FORMATIONS = {
+  balanced: {
+    label: '2-2 BALANCED',
+    anchors: [[350, 220], [350, 500], [560, 280], [560, 440]],
+  },
+  attack: {
+    label: '1-2-1 ATTACK',
+    anchors: [[330, 360], [520, 210], [520, 510], [650, 360]],
+  },
+  defend: {
+    label: '3-1 DEFEND',
+    anchors: [[320, 200], [320, 520], [430, 360], [620, 360]],
+  },
+};
+
 export const PLAYER = {
   radius: 13,
   walkSpeed: 235,

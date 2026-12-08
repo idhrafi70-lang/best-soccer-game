@@ -15,8 +15,10 @@ node serve.ts   # then open http://localhost:8080
 # or just open game/index.html
 ```
 
-**Azure FC** (you, blue) vs **Crimson FC** (red). Two-minute match, first
-to the final whistle wins.
+**Azure FC** (you, blue) vs **Crimson FC** (red). Two-minute match — and a
+cup tie cannot end level: a draw goes to 30 seconds of golden goal
+(all-out attack: shapes push up, shots come earlier), next
+goal wins the cup.
 
 | Control | Action |
 |---|---|
@@ -27,6 +29,9 @@ to the final whistle wins.
 | Right click | Shoot |
 | P | Pause · M | Mute |
 | 1 / 2 | Difficulty: Friendly / Pro (menu) |
+| 3 / 4 / 5 | Formation: 2-2 Balanced / 1-2-1 Attack / 3-1 Defend (menu) |
+| C | Slide tackle — win it clean or recover slow |
+| Hold X | Charged power shot (gold ring fills, MAX POWER at full) |
 
 Touch: drag to move, on-screen PASS / SHOOT / SPRINT buttons.
 
@@ -37,13 +42,20 @@ Touch: drag to move, on-screen PASS / SHOOT / SPRINT buttons.
   the line.
 - A real match: kick-off, goals with celebration + confetti, throw-ins,
   corners, goal kicks, goal posts that ping the ball away, shots that lift
-  off the ground, and a full-time whistle with a result screen and stats
-  (shots, passes, possession, saves, tackles).
+  off the ground, golden-goal extra time when level, and a full-time
+  result screen with stat bars, an xG shot map, a goal timeline, scorers
+  and Man of the Match.
+- Tactics: pick your shape on the menu — 2-2 Balanced, 1-2-1 Attack or
+  3-1 Defend — each with a mini pitch diagram; the AI holds and shifts
+  the shape as the ball moves.
+- Broadcast HUD: live score, clock, shots, expected goals (xG) and
+  possession, a dotted mouse-aim guide with pass-target ring, name labels
+  on every player, and a running commentary ticker.
 - Team AI: pressing defenders, supporting runs, through-ball passes,
   goalkeepers who rush out, parry hard shots and distribute.
 - Stamina: sprinting drains it, walking restores it — shape a move instead
   of chasing the ball.
-- Scoreboard with live score and match clock, best-result memory.
+- Best-result memory across visits.
 
 ## Files
 

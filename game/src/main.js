@@ -6,7 +6,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Particles } from './particles.js';
 import {
-  createWorld, stepWorld, startMatch,
+  createWorld, stepWorld, startMatch, applyFormation,
   PHASE_MENU, PHASE_PLAY, PHASE_FULLTIME,
 } from './world.js';
 import { render, SCREEN_MENU, SCREEN_PLAY, SCREEN_FULLTIME } from './render.js';
@@ -56,6 +56,9 @@ function handleMenuClick(x, y) {
         Audio.sfx('click');
         return;
       }
+    }
+    for (const b of state.formationButtonRects || []) {
+      if (pointInRect(x, y, b)) { applyFormation(state, b.id); Audio.sfx('click'); return; }
     }
     if (pointInRect(x, y, state.kickoffButtonRect)) { kickOff(); return; }
   }
@@ -187,6 +190,9 @@ function frame(now) {
   if (screen === SCREEN_MENU) {
     if (Input.wasPressed('Digit1')) state.difficulty = 'friendly';
     if (Input.wasPressed('Digit2')) state.difficulty = 'pro';
+    if (Input.wasPressed('Digit3')) applyFormation(state, 'balanced');
+    if (Input.wasPressed('Digit4')) applyFormation(state, 'attack');
+    if (Input.wasPressed('Digit5')) applyFormation(state, 'defend');
   }
 
   // Clicks on menu / full-time buttons and touch action buttons.
