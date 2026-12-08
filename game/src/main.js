@@ -11,6 +11,7 @@ import {
 } from './world.js';
 import { render, SCREEN_MENU, SCREEN_PLAY, SCREEN_FULLTIME } from './render.js';
 import { stageShot, botInput } from './shots.js';
+import { pushCommentary } from './commentary.js';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') || 1);
@@ -84,6 +85,7 @@ function saveBest() {
 
 function handleEvents(events) {
   for (const ev of events) {
+    pushCommentary(state, ev);
     if (ev.type === 'goal') {
       Audio.sfx('horn');
       Audio.sfx('cheer');
@@ -94,8 +96,17 @@ function handleEvents(events) {
       Particles.crowdWave();
       setTimeout(() => Audio.stopCheerBed(), 2400);
     } else if (ev.type === 'shoot' || ev.type === 'pass') {
-      Audio.sfx(ev.type === 'shoot' ? 'kick' : 'pass');
-      if (ev.type === 'shoot') Particles.spawn(ev.x, ev.y, { n: 6, color: '#ffffff', spMin: 30, spMax: 120, life: 0.3 });
+      Audio.sfx(ev.type === 'shoot' ? (ev.power > 0.5 ? 'power' : 'kick') : 'pass');
+      if (ev.type === 'shoot') {
+        Particles.spawn(ev.x, ev.y, { n: 6, color: '#ffffff', spMin: 30, spMax: 120, life: 0.3 });
+        if (ev.power > 0.5) {
+          Particles.ring(ev.x, ev.y, '#ffd23f');
+          Particles.shake(3, 0.25);
+        }
+      }
+    } else if (ev.type === 'lunge') {
+      Audio.sfx('tackle');
+      Particles.spawn(ev.x, ev.y, { n: 10, color: '#9dffb0', spMin: 40, spMax: 170, life: 0.45 });
     } else if (ev.type === 'trap') {
       Audio.sfx('trap');
     } else if (ev.type === 'tackle') {
@@ -151,6 +162,8 @@ function buildInput() {
     sprint: Input.down('ShiftLeft') || Input.down('ShiftRight') || tb.sprint,
     pass: Input.wasPressed('Space') || Input.wasPressed('KeyJ') || m.clicked || tb.pass,
     shoot: Input.wasPressed('KeyX') || Input.wasPressed('KeyK') || m.rightClicked || tb.shoot,
+    shootHold: Input.down('KeyX') || Input.mouse.rightDown,
+    tackle: Input.wasPressed('KeyC'),
     aimX: m.x, aimY: m.y,
     hasAim: aimFresh || m.clicked || m.rightClicked,
   };

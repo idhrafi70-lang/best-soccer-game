@@ -85,6 +85,10 @@ const SFX = {
     for (let i = 0; i < 3; i++) tone(2600 + Math.random() * 800, 0.12, 'sine', 0.05, 0, 0.4 + i * 0.5);
   },
   click() { tone(880, 0.05, 'sine', 0.16); },
+  power() { // charged shot: a deeper thump plus a rising whistle
+    noise(0.12, 0.4, 380); tone(120, 0.14, 'triangle', 0.35, 55);
+    tone(700, 0.18, 'sine', 0.12, 1500);
+  },
   denied() { tone(160, 0.14, 'square', 0.16, 110); },
   post() { tone(1180, 0.16, 'triangle', 0.25, 900); noise(0.06, 0.2, 3000); },
   tackle() { noise(0.09, 0.22, 700); },

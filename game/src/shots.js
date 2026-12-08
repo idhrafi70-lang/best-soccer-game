@@ -10,6 +10,7 @@ import {
   PHASE_PLAY, PHASE_GOAL, PHASE_FULLTIME,
 } from './world.js';
 import { Particles } from './particles.js';
+import { pushCommentary } from './commentary.js';
 import { SCREEN_MENU, SCREEN_PLAY, SCREEN_FULLTIME } from './render.js';
 
 const GOAL_LIMIT_SECONDS = 100;
@@ -19,11 +20,15 @@ const END_LIMIT_SECONDS = 400;
  * The autopilot: the same brain the headless autoplay uses. It drives the
  * controlled player — chase the ball, dribble at goal, pass under pressure,
  * shoot in range — through the exact input object a human produces.
+ * It charges power shots (holds X ~0.35 s) and slides in when close behind
+ * the carrier, so the autoplay exercises the depth mechanics too.
  */
+let botChargeFrames = 0;
+
 export function botInput(state) {
   const ctrl = state.controlled;
   const b = state.ball;
-  const input = { mx: 0, my: 0, sprint: false, pass: false, shoot: false, aimX: 0, aimY: 0, hasAim: false };
+  const input = { mx: 0, my: 0, sprint: false, pass: false, shoot: false, shootHold: false, tackle: false, aimX: 0, aimY: 0, hasAim: false };
   if (!ctrl || state.phase !== PHASE_PLAY) return input;
   const gx = PITCH.x + PITCH.w; // home attacks right
   const gy = PITCH.y + PITCH.h / 2;
@@ -46,7 +51,13 @@ export function botInput(state) {
       if (d < press) { press = d; presser = p; }
     }
     if (dGoal < 340 && goalAngle > 0.15) {
-      input.shoot = true;
+      // Charge the shot: hold for ~0.35 s, then release for a power shot.
+      if (botChargeFrames < 21) {
+        input.shootHold = true;
+        botChargeFrames++;
+      } else {
+        botChargeFrames = 0;
+      }
       input.aimX = gx;
       input.aimY = gy + (ctrl.y > gy ? -1 : 1) * 55;
       input.hasAim = true;
@@ -67,7 +78,12 @@ export function botInput(state) {
     }
     return input;
   }
-  // No ball: chase it, cutting off where it is going.
+  // No ball: chase it, cutting off where it is going. Slide in when close
+  // behind the carrier and the tackle is off cooldown.
+  if (b.owner && b.owner.team !== 0) {
+    const dCarrier = dist(ctrl.x, ctrl.y, b.owner.x, b.owner.y);
+    if (dCarrier < 55 && ctrl.tackleCd <= 0) input.tackle = true;
+  }
   const t = clamp(dist(ctrl.x, ctrl.y, b.x, b.y) / 520, 0, 0.45);
   moveToward(b.x + b.vx * t, b.y + b.vy * t, dist(ctrl.x, ctrl.y, b.x, b.y) > 200);
   return input;
@@ -80,6 +96,7 @@ function simulate(state, seconds, stopAt, stopOnEvent) {
     const events = stepWorld(state, botInput(state), STEP);
     for (const ev of events) {
       if (ev.type === 'goal') Particles.confetti(ev.x, ev.y);
+      pushCommentary(state, ev); // staged shots skip main.js, so feed the ticker here
       if (stopOnEvent && stopOnEvent(state, ev)) return;
     }
     if (stopAt && stopAt(state)) break;
@@ -100,17 +117,19 @@ export function stageShot(name, world) {
   }
   startMatch(world);
   if (name === 'play') {
-    // A live action frame: play until a shot is flying at goal, then a few
-    // frames later, so the ball trail, the keeper and the scoreboard all read.
-    simulate(world, 60, null, (s, ev) => {
-      if (ev.type !== 'shoot') return false;
-      const b = s.ball;
-      return !b.owner && Math.hypot(b.vx, b.vy) > 500;
-    });
-    simulate(world, 0.22, null);
-    // If no shot came, fall back to plain mid-match play.
-    if (world.phase !== PHASE_PLAY || world.ball.owner) {
-      simulate(world, 6, (s) => s.phase === PHASE_PLAY && !s.ball.owner);
+    // A live action frame: catch a shot in flight — ball loose, fast, play
+    // still live a quarter-second later. A shot that scores (or goes out)
+    // freezes the frame, so retry for the next shot instead of settling
+    // for a dead kick-off moment.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      simulate(world, 60, null, (s, ev) => {
+        if (ev.type !== 'shoot') return false;
+        const b = s.ball;
+        return !b.owner && Math.hypot(b.vx, b.vy) > 500;
+      });
+      simulate(world, 0.22, null);
+      if (world.phase === PHASE_PLAY && !world.ball.owner) break;
+      simulate(world, 8, (s) => s.phase === PHASE_PLAY && !s.ball.owner);
     }
     // A clean mid-match frame: no celebration confetti left over.
     Particles.clear();

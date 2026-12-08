@@ -4,6 +4,7 @@
 import { FIELD, PITCH, GOAL, TEAMS, PALETTE, FONT } from './config.js';
 import { clamp, TAU } from './random.js';
 import { PHASE_MENU, PHASE_PLAY, PHASE_FULLTIME, PHASE_GOAL, PHASE_RESTART, PHASE_COUNTDOWN } from './world.js';
+import { drawCommentary } from './commentary.js';
 
 export const SCREEN_MENU = 'menu';
 export const SCREEN_PLAY = 'play';
@@ -343,7 +344,7 @@ function drawHints(ctx, state) {
   ctx.font = '13px ' + FONT;
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   const diff = state.difficulty === 'pro' ? 'PRO' : 'FRIENDLY';
-  ctx.fillText(`WASD move · SHIFT sprint · SPACE pass · X / click shoot · P pause · M mute · ${diff}`, 16, FIELD.height - 12);
+  ctx.fillText(`WASD move · SHIFT sprint · SPACE pass · X hold = power shot · C slide tackle · P pause · M mute · ${diff}`, 16, FIELD.height - 12);
   ctx.textAlign = 'right';
   ctx.fillText('STRIKER CUP', FIELD.width - 16, FIELD.height - 12);
 }
@@ -406,6 +407,27 @@ function drawGoalLowerThird(ctx, state) {
   ctx.textAlign = 'left';
   ctx.fillText(label, x + 22, y + 30);
   ctx.textAlign = 'center';
+}
+
+/** Charged-shot arc: a gold ring that fills around the carrier while the
+    human holds a power shot, so the charge is visible before it fires. */
+function drawShotCharge(ctx, state) {
+  const ctrl = state.controlled;
+  if (!ctrl || !state.ball.owner || state.ball.owner !== ctrl) return;
+  const charge = ctrl.shotCharge || 0;
+  if (charge <= 0) return;
+  ctx.strokeStyle = 'rgba(255,210,63,0.35)';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(ctrl.x, ctrl.y, 24, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(ctrl.x, ctrl.y, 24, -Math.PI / 2, -Math.PI / 2 + charge * TAU); ctx.stroke();
+  if (charge > 0.85) {
+    ctx.fillStyle = '#ffd23f';
+    ctx.font = 'bold 13px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.fillText('MAX POWER', ctrl.x, ctrl.y - 34);
+  }
 }
 
 function drawTouchButtons(ctx, state) {
@@ -501,12 +523,13 @@ function drawMenu(ctx, state) {
   // Controls.
   ctx.fillStyle = PALETTE.text;
   ctx.font = '17px ' + FONT;
-  ctx.fillText('WASD / arrows — move    SHIFT — sprint    SPACE — pass    X or click — shoot', FIELD.width / 2, 534);
-  ctx.fillText('Mouse aim: pass and shoot go where you point.  P — pause    M — mute', FIELD.width / 2, 562);
+  ctx.fillText('WASD / arrows — move    SHIFT — sprint    SPACE — pass    X or click — shoot', FIELD.width / 2, 528);
+  ctx.fillText('Hold X — power shot    C — slide tackle    Mouse aim: pass and shoot go where you point.', FIELD.width / 2, 556);
+  ctx.fillText('P — pause    M — mute', FIELD.width / 2, 580);
   if (state.best) {
     ctx.fillStyle = PALETTE.gold;
     ctx.font = 'bold 16px ' + FONT;
-    ctx.fillText(state.best, FIELD.width / 2, 592);
+    ctx.fillText(state.best, FIELD.width / 2, 614);
   }
 }
 
@@ -693,6 +716,8 @@ export function render(ctx, state, screen) {
   } else {
     drawScoreboard(ctx, state);
     drawAimGuide(ctx, state);
+    drawShotCharge(ctx, state);
+    drawCommentary(ctx, state);
     drawHints(ctx, state);
     drawTouchButtons(ctx, state);
     // The full-time screen has its own title; the banner would collide with it.

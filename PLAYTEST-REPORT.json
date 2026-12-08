@@ -1,62 +1,17 @@
 {
   "shots": {
-    "menu": {
-      "ready": true,
-      "file": "screenshots/2-menu.jpg",
-      "bytes": 64575,
-      "state": {
-        "phase": "menu",
-        "score": [
-          0,
-          0
-        ],
-        "clock": 120,
-        "banner": ""
-      },
-      "errors": []
-    },
     "play": {
       "ready": true,
       "file": "screenshots/1-action.jpg",
-      "bytes": 66465,
+      "bytes": 67387,
       "state": {
         "phase": "play",
-        "score": [
-          0,
-          0
-        ],
-        "clock": 104,
-        "banner": ""
-      },
-      "errors": []
-    },
-    "goal": {
-      "ready": true,
-      "file": "screenshots/3-goal.jpg",
-      "bytes": 72216,
-      "state": {
-        "phase": "goal",
         "score": [
           1,
           0
         ],
-        "clock": 103.7,
-        "banner": "GOAL!"
-      },
-      "errors": []
-    },
-    "end": {
-      "ready": true,
-      "file": "screenshots/4-end.jpg",
-      "bytes": 72427,
-      "state": {
-        "phase": "fulltime",
-        "score": [
-          5,
-          2
-        ],
-        "clock": 0,
-        "banner": "FULL TIME — YOU WIN!"
+        "clock": 111.1,
+        "banner": ""
       },
       "errors": []
     }
