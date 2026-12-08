@@ -3,7 +3,7 @@
     "menu": {
       "ready": true,
       "file": "screenshots/2-menu.jpg",
-      "bytes": 67241,
+      "bytes": 68780,
       "state": {
         "phase": "menu",
         "score": [
@@ -18,14 +18,14 @@
     "play": {
       "ready": true,
       "file": "screenshots/1-action.jpg",
-      "bytes": 67387,
+      "bytes": 65262,
       "state": {
         "phase": "play",
         "score": [
           1,
-          0
+          2
         ],
-        "clock": 111.1,
+        "clock": 39.5,
         "banner": ""
       },
       "errors": []
@@ -33,7 +33,7 @@
     "goal": {
       "ready": true,
       "file": "screenshots/3-goal.jpg",
-      "bytes": 73488,
+      "bytes": 67201,
       "state": {
         "phase": "goal",
         "score": [
@@ -48,47 +48,19 @@
     "end": {
       "ready": true,
       "file": "screenshots/4-end.jpg",
-      "bytes": 69349,
+      "bytes": 65141,
       "state": {
         "phase": "fulltime",
         "score": [
           3,
-          3
+          4
         ],
-        "clock": 0,
-        "banner": "FULL TIME — DRAW"
+        "clock": 10.1,
+        "banner": "FULL TIME — YOU LOSE"
       },
       "errors": []
     }
   },
-  "autoplay": {
-    "done": {
-      "ended": "fulltime",
-      "result": "draw",
-      "score": [
-        0,
-        0
-      ],
-      "shots": [
-        6,
-        1
-      ],
-      "passes": [
-        47,
-        33
-      ],
-      "saves": [
-        0,
-        2
-      ],
-      "possession": [
-        22.6,
-        14.1
-      ],
-      "time": 65.1,
-      "errors": 0
-    },
-    "errors": []
-  },
+  "autoplay": null,
   "errors": []
 }

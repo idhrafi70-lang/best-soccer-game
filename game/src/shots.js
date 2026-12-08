@@ -93,7 +93,11 @@ export function botInput(state) {
 function simulate(state, seconds, stopAt, stopOnEvent) {
   const steps = Math.floor(seconds / STEP);
   for (let i = 0; i < steps; i++) {
-    const events = stepWorld(state, botInput(state), STEP);
+    const input = botInput(state);
+    // Mirror main.js: the aim guide reads state.aim, so staged frames can
+    // show the dotted aim line the human player sees.
+    if (input.hasAim) state.aim = { x: input.aimX, y: input.aimY, at: Date.now() };
+    const events = stepWorld(state, input, STEP);
     for (const ev of events) {
       if (ev.type === 'goal') Particles.confetti(ev.x, ev.y);
       pushCommentary(state, ev); // staged shots skip main.js, so feed the ticker here
@@ -117,10 +121,24 @@ export function stageShot(name, world) {
   }
   startMatch(world);
   if (name === 'play') {
-    // A live action frame: catch a shot in flight — ball loose, fast, play
-    // still live a quarter-second later. A shot that scores (or goes out)
-    // freezes the frame, so retry for the next shot instead of settling
-    // for a dead kick-off moment.
+    // A live action frame, first choice: the controlled striker charging a
+    // power shot in the attacking third — aim guide, charge ring, pass
+    // target and name labels all read in one frame. It is a real moment of
+    // bot play, not a posed scene; the shot-in-flight hunt below is the
+    // fallback if no charge moment turns up.
+    simulate(world, 105, (s) => {
+      const c = s.controlled;
+      return s.phase === PHASE_PLAY && c && s.ball.owner === c
+        && (c.shotCharge || 0) >= 0.45
+        && c.x > PITCH.x + PITCH.w * 0.55 && c.x < PITCH.x + PITCH.w * 0.86
+        && s.clockLeft < s.matchSeconds - 25
+        && s.stats.shots[0] + s.stats.shots[1] >= 2;
+    });
+    if (world.phase === PHASE_PLAY && world.ball.owner === world.controlled
+        && (world.controlled.shotCharge || 0) >= 0.45) {
+      Particles.clear();
+      return { screen: SCREEN_PLAY };
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
       simulate(world, 60, null, (s, ev) => {
         if (ev.type !== 'shoot') return false;

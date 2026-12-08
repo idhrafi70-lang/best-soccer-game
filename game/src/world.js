@@ -4,7 +4,7 @@
 // file returns into whistles, cheers and confetti.
 import {
   FIELD, PITCH, GOAL, PLAYER, BALL, AI, TEAMS, FORMATION, AWAY_NAMES,
-  MATCH_SECONDS, CROWD_COUNT,
+  MATCH_SECONDS, CROWD_COUNT, FORMATIONS,
 } from './config.js';
 import { makeRng, clamp, dist, angleTo, angleLerp, TAU } from './random.js';
 
@@ -65,6 +65,8 @@ export function createWorld(seed, difficulty, matchSeconds) {
       shotMap: [], // { x, y, team, scored } — every shot, for the full-time map
     },
     result: null, // 'win' | 'draw' | 'lose' for the home side, at full time
+    formation: 'balanced', // home shape chosen on the menu (FORMATIONS)
+    goldenGoal: false, // true once a drawn match goes to golden-goal time
     scorers: [], // { name, team, minute } in goal order, for the full-time card
     lastScorer: null,
     goalFlash: 0,
@@ -76,7 +78,7 @@ export function createWorld(seed, difficulty, matchSeconds) {
     }
   }
   // The crowd in the stands: seeded dots around the pitch.
-  const palette = ['#ffd23f', '#ffffff', '#7ec8ff', '#ff9d9d', '#9dffb0', '#ffb347'];
+  const palette = ['#c9b458', '#d8d8d8', '#5f87a8', '#a85f5f', '#6f9a72', '#b08a5a'];
   for (let i = 0; i < CROWD_COUNT; i++) {
     const side = rng.int(0, 3);
     let x, y;
@@ -84,10 +86,24 @@ export function createWorld(seed, difficulty, matchSeconds) {
     else if (side === 1) { x = rng.range(20, FIELD.width - 20); y = rng.range(PITCH.y + PITCH.h + 22, FIELD.height - 34); }
     else if (side === 2) { x = rng.range(14, PITCH.x - 22); y = rng.range(20, FIELD.height - 20); }
     else { x = rng.range(PITCH.x + PITCH.w + 22, FIELD.width - 14); y = rng.range(20, FIELD.height - 20); }
-    state.crowd.push({ x, y, color: palette[i % palette.length], phase: rng.range(0, TAU), size: 2.4 + rng.range(0, 2.2) });
+    state.crowd.push({ x, y, color: palette[i % palette.length], phase: rng.range(0, TAU), size: 1.5 + rng.range(0, 1.5) });
   }
   resetKickoff(state, 0, true);
   return state;
+}
+
+/** Switch the home shape: move the four outfield anchors (and the players
+    themselves while still on the menu, so the menu pitch shows the shape). */
+export function applyFormation(state, id) {
+  const shape = FORMATIONS[id];
+  if (!shape) return;
+  state.formation = id;
+  const outfield = state.players.filter((p) => p.team === 0 && p.role !== 'GK');
+  outfield.forEach((p, i) => {
+    p.anchorX = shape.anchors[i][0];
+    p.anchorY = shape.anchors[i][1];
+    if (state.phase === PHASE_MENU) { p.x = p.anchorX; p.y = p.anchorY; }
+  });
 }
 
 /** Put everyone on their formation spots and the ball at the centre spot. */
@@ -298,7 +314,7 @@ function aiThink(state, p, dt) {
     const dGoal = dist(p.x, p.y, theirGoal, gy);
     const goalAngle = Math.atan2(GOAL.mouth / 2, Math.max(60, dGoal));
     const press = opponentsNear(state, p.x, p.y, p.team, AI.passPressure);
-    if (dGoal < AI.shootRange && goalAngle > 0.12 && p.shootCd <= 0
+    if (dGoal < AI.shootRange * (state.goldenGoal ? 1.4 : 1) && goalAngle > 0.12 && p.shootCd <= 0
       && (press.count < 2 || rng.next() < 0.45)) {
       p.aiShoot = true;
       return;
@@ -332,6 +348,7 @@ function aiThink(state, p, dt) {
     let ay = p.anchorY + (b.y - gy) * 0.3;
     if (p.role === 'FW') ax += dir * 110;
     if (p.role === 'DF') ax += dir * 30;
+    if (state.goldenGoal) ax += dir * 90; // golden goal: everybody pushes up
     // Spread away from the carrier so a pass lane stays open.
     if (carrier && dist(p.x, p.y, carrier.x, carrier.y) < 130) {
       const a = angleTo(carrier.x, carrier.y, p.x, p.y);
@@ -350,7 +367,7 @@ function aiThink(state, p, dt) {
       .filter((q) => q.team === p.team && q.role !== 'GK')
       .sort((a, c) => dist(a.x, a.y, carrier.x, carrier.y) - dist(c.x, c.y, carrier.x, carrier.y));
     const rank = pressers.indexOf(p);
-    if (rank < (state.diff.press ?? AI.pressCount)) {
+    if (rank < (state.diff.press ?? AI.pressCount) + (state.goldenGoal ? 1 : 0)) {
       const t = clamp(dist(p.x, p.y, carrier.x, carrier.y) / 480, 0, 0.45);
       p.aiTx = carrier.x + carrier.vx * t;
       p.aiTy = carrier.y + carrier.vy * t;
@@ -388,7 +405,7 @@ function onGoal(state, team, events) {
   if (scorer) {
     state.scorers.push({
       name: scorer.name, num: scorer.num, team,
-      minute: Math.max(0, state.matchSeconds - state.clockLeft),
+      minute: state.goldenGoal ? state.matchSeconds + (30 - state.clockLeft) : Math.max(0, state.matchSeconds - state.clockLeft),
     });
     state.lastScorer = state.scorers[state.scorers.length - 1];
     // Mark the scorer's latest unmarked shot as the goal on the shot map.
@@ -489,7 +506,11 @@ export function stepWorld(state, input, dt) {
     state.goalFlash = Math.max(0, state.goalFlash - dt * 0.8);
     if (state.phaseT <= 0) {
       state.banner = '';
-      resetKickoff(state, 1 - state.scoreTeamLastScored, false);
+      if (state.goldenGoal && state.score[0] !== state.score[1]) {
+        endMatch(state, events);
+      } else {
+        resetKickoff(state, 1 - state.scoreTeamLastScored, false);
+      }
     }
   } else if (state.phase === PHASE_RESTART) {
     state.phaseT -= dt;
@@ -507,6 +528,18 @@ export function stepWorld(state, input, dt) {
   if (state.phase === PHASE_PLAY) {
     state.clockLeft -= dt;
     if (state.clockLeft <= 0) {
+      // A cup tie cannot end level: a draw goes to 30 seconds of golden
+      // goal — the next goal wins the cup outright.
+      if (state.score[0] === state.score[1] && !state.goldenGoal) {
+        state.goldenGoal = true;
+        state.clockLeft = 30;
+        resetKickoff(state, 0, false);
+        state.banner = 'GOLDEN GOAL';
+        state.bannerSub = 'Next goal wins the cup';
+        state.phaseT = 1.6;
+        events.push({ type: 'restart', kind: 'GOLDEN GOAL', team: 0 });
+        return events;
+      }
       state.clockLeft = 0;
       endMatch(state, events);
       return events;
@@ -818,6 +851,7 @@ export function startMatch(state) {
     shotMap: [],
   };
   state.result = null;
+  state.goldenGoal = false;
   state.scorers = [];
   state.lastScorer = null;
   state.crowdExcite = 0;
