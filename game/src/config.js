@@ -69,7 +69,7 @@ export const BALL = {
 export const AI = {
   thinkEvery: 0.14, // seconds between AI decisions
   pressCount: 2, // defenders who chase the carrier
-  shootRange: 400, // px from goal centre where AI starts shooting
+  shootRange: 430, // px from goal centre where AI starts shooting
   shootAngle: 0.62, // radians of goal angle needed to shoot
   passPressure: 70, // px: nearest defender closer than this triggers a pass
   gkRushRange: 210, // px: ball closer than this and GK comes out
