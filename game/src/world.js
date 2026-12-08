@@ -60,8 +60,11 @@ export function createWorld(seed, difficulty, matchSeconds) {
     stats: {
       shots: [0, 0], passes: [0, 0], passesDone: [0, 0],
       possession: [0, 0], saves: [0, 0], tackles: [0, 0],
+      shotMap: [], // { x, y, team, scored } — every shot, for the full-time map
     },
     result: null, // 'win' | 'draw' | 'lose' for the home side, at full time
+    scorers: [], // { name, team, minute } in goal order, for the full-time card
+    lastScorer: null,
     goalFlash: 0,
     time: 0,
   };
@@ -76,7 +79,7 @@ export function createWorld(seed, difficulty, matchSeconds) {
     const side = rng.int(0, 3);
     let x, y;
     if (side === 0) { x = rng.range(20, FIELD.width - 20); y = rng.range(14, PITCH.y - 22); }
-    else if (side === 1) { x = rng.range(20, FIELD.width - 20); y = rng.range(PITCH.y + PITCH.h + 22, FIELD.height - 14); }
+    else if (side === 1) { x = rng.range(20, FIELD.width - 20); y = rng.range(PITCH.y + PITCH.h + 22, FIELD.height - 34); }
     else if (side === 2) { x = rng.range(14, PITCH.x - 22); y = rng.range(20, FIELD.height - 20); }
     else { x = rng.range(PITCH.x + PITCH.w + 22, FIELD.width - 14); y = rng.range(20, FIELD.height - 20); }
     state.crowd.push({ x, y, color: palette[i % palette.length], phase: rng.range(0, TAU), size: 2.4 + rng.range(0, 2.2) });
@@ -217,6 +220,7 @@ function doShoot(state, player, aimX, aimY, events) {
   const speed = clamp(BALL.shootSpeed * (0.85 + d / 1400), 640, BALL.maxSpeed);
   kickBall(state, player, gx, targetY + err, speed, BALL.shootRise * (0.8 + state.rng.next() * 0.5));
   state.stats.shots[player.team]++;
+  state.stats.shotMap.push({ x: player.x, y: player.y, team: player.team, scored: false });
   events.push({ type: 'shoot', team: player.team, x: player.x, y: player.y });
   return true;
 }
@@ -361,6 +365,21 @@ function aiThink(state, p, dt) {
 /** A goal was scored by `team`. */
 function onGoal(state, team, events) {
   state.score[team]++;
+  const scorer = state.ball.lastTouchPlayer;
+  if (scorer) {
+    state.scorers.push({
+      name: scorer.name, num: scorer.num, team,
+      minute: Math.max(0, state.matchSeconds - state.clockLeft),
+    });
+    state.lastScorer = state.scorers[state.scorers.length - 1];
+    // Mark the scorer's latest unmarked shot as the goal on the shot map.
+    for (let i = state.stats.shotMap.length - 1; i >= 0; i--) {
+      const sh = state.stats.shotMap[i];
+      if (sh.team === team && !sh.scored) { sh.scored = true; break; }
+    }
+  } else {
+    state.lastScorer = null;
+  }
   state.phase = PHASE_GOAL;
   state.phaseT = 2.4;
   state.banner = 'GOAL!';
@@ -736,8 +755,11 @@ export function startMatch(state) {
   state.stats = {
     shots: [0, 0], passes: [0, 0], passesDone: [0, 0],
     possession: [0, 0], saves: [0, 0], tackles: [0, 0],
+    shotMap: [],
   };
   state.result = null;
+  state.scorers = [];
+  state.lastScorer = null;
   state.crowdExcite = 0;
   state.goalFlash = 0;
   resetKickoff(state, 0, true);

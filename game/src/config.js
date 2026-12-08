@@ -97,6 +97,13 @@ export const PALETTE = {
   gold: '#ffd23f',
   danger: '#ff5d5d',
   banner: '#ffd23f',
+  skin: '#e8b98a',
+  hair: '#23262b',
+  adBoardA: '#0d2b52',
+  adBoardB: '#4d1010',
+  adBoardC: '#6b5313',
+  speckleLight: 'rgba(255,255,255,0.05)',
+  speckleDark: 'rgba(0,0,0,0.06)',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

@@ -2,8 +2,8 @@
   "shots": {
     "menu": {
       "ready": true,
-      "file": "screenshots/1-start.jpg",
-      "bytes": 60529,
+      "file": "screenshots/2-menu.jpg",
+      "bytes": 64575,
       "state": {
         "phase": "menu",
         "score": [
@@ -17,15 +17,15 @@
     },
     "play": {
       "ready": true,
-      "file": "screenshots/2-play.jpg",
-      "bytes": 60629,
+      "file": "screenshots/1-action.jpg",
+      "bytes": 66465,
       "state": {
         "phase": "play",
         "score": [
-          2,
+          0,
           0
         ],
-        "clock": 96.2,
+        "clock": 104,
         "banner": ""
       },
       "errors": []
@@ -33,7 +33,7 @@
     "goal": {
       "ready": true,
       "file": "screenshots/3-goal.jpg",
-      "bytes": 64761,
+      "bytes": 72216,
       "state": {
         "phase": "goal",
         "score": [
@@ -48,7 +48,7 @@
     "end": {
       "ready": true,
       "file": "screenshots/4-end.jpg",
-      "bytes": 54770,
+      "bytes": 72427,
       "state": {
         "phase": "fulltime",
         "score": [

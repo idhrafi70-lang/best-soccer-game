@@ -12,7 +12,6 @@ import {
 import { Particles } from './particles.js';
 import { SCREEN_MENU, SCREEN_PLAY, SCREEN_FULLTIME } from './render.js';
 
-const PLAY_SECONDS = 32;
 const GOAL_LIMIT_SECONDS = 100;
 const END_LIMIT_SECONDS = 400;
 
@@ -75,12 +74,13 @@ export function botInput(state) {
 }
 
 /** Feed the bot into the world for `seconds` of play (or until `stopAt`). */
-function simulate(state, seconds, stopAt) {
+function simulate(state, seconds, stopAt, stopOnEvent) {
   const steps = Math.floor(seconds / STEP);
   for (let i = 0; i < steps; i++) {
     const events = stepWorld(state, botInput(state), STEP);
     for (const ev of events) {
       if (ev.type === 'goal') Particles.confetti(ev.x, ev.y);
+      if (stopOnEvent && stopOnEvent(state, ev)) return;
     }
     if (stopAt && stopAt(state)) break;
   }
@@ -100,9 +100,18 @@ export function stageShot(name, world) {
   }
   startMatch(world);
   if (name === 'play') {
-    simulate(world, PLAY_SECONDS, null);
-    // If the 32 s landed mid-celebration, play on until the ball is live again.
-    simulate(world, 6, (s) => s.phase === PHASE_PLAY);
+    // A live action frame: play until a shot is flying at goal, then a few
+    // frames later, so the ball trail, the keeper and the scoreboard all read.
+    simulate(world, 60, null, (s, ev) => {
+      if (ev.type !== 'shoot') return false;
+      const b = s.ball;
+      return !b.owner && Math.hypot(b.vx, b.vy) > 500;
+    });
+    simulate(world, 0.22, null);
+    // If no shot came, fall back to plain mid-match play.
+    if (world.phase !== PHASE_PLAY || world.ball.owner) {
+      simulate(world, 6, (s) => s.phase === PHASE_PLAY && !s.ball.owner);
+    }
     // A clean mid-match frame: no celebration confetti left over.
     Particles.clear();
     return { screen: SCREEN_PLAY };

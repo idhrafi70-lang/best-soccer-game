@@ -142,6 +142,10 @@ function buildInput() {
   const m = Input.mouse;
   const tb = Input.touchButtons;
   const aimFresh = performance.now() - lastMouseMove < 4000;
+  // Remember the aim for the on-pitch aim guide (render reads state.aim).
+  if (m.clicked || m.rightClicked || Input.mouse.down) {
+    state.aim = { x: m.x, y: m.y, at: Date.now() };
+  }
   return {
     mx: axis.x, my: axis.y,
     sprint: Input.down('ShiftLeft') || Input.down('ShiftRight') || tb.sprint,
