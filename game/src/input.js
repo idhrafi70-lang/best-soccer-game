@@ -3,7 +3,7 @@
 // and the aim point (mouse / touch) in canvas pixels.
 const keys = {};
 let pressed = {};
-const mouse = { x: 640, y: 360, down: false, clicked: false, rightClicked: false };
+const mouse = { x: 640, y: 360, down: false, clicked: false, rightClicked: false, rightDown: false };
 const touch = { active: false, x: 0, y: 0 };
 let canvas = null;
 
@@ -37,9 +37,9 @@ export const Input = {
     });
     canvas.addEventListener('mousedown', (e) => {
       if (e.button === 0) { mouse.down = true; mouse.clicked = true; }
-      if (e.button === 2) mouse.rightClicked = true;
+      if (e.button === 2) { mouse.rightClicked = true; mouse.rightDown = true; }
     });
-    window.addEventListener('mouseup', () => { mouse.down = false; });
+    window.addEventListener('mouseup', () => { mouse.down = false; mouse.rightDown = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     // Touch: drag to move; two on-screen buttons (PASS / SHOOT) handle actions.
     canvas.addEventListener('touchstart', (e) => {

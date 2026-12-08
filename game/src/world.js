@@ -32,8 +32,10 @@ function makePlayer(id, team, slot, mirror, rng) {
     stamina: PLAYER.staminaMax,
     kickCd: 0, stealCd: 0, deflectCd: 0, saveCd: 0, shootCd: 0,
     aiThink: rng.range(0, AI.thinkEvery),
-    aiTx: px, aiTy: py, aiShoot: false, aiPass: false,
+    aiTx: px, aiTy: py, aiShoot: false, aiPass: false, aiLunge: false,
     isControlled: false, sprinting: false,
+    shotCharge: 0, // 0..1 while the human holds a power shot
+    lungeT: 0, recoverT: 0, tackleCd: 0, // slide-tackle state
     runPhase: rng.range(0, TAU),
   };
 }
@@ -60,8 +62,11 @@ export function createWorld(seed, difficulty, matchSeconds) {
     stats: {
       shots: [0, 0], passes: [0, 0], passesDone: [0, 0],
       possession: [0, 0], saves: [0, 0], tackles: [0, 0],
+      shotMap: [], // { x, y, team, scored } — every shot, for the full-time map
     },
     result: null, // 'win' | 'draw' | 'lose' for the home side, at full time
+    scorers: [], // { name, team, minute } in goal order, for the full-time card
+    lastScorer: null,
     goalFlash: 0,
     time: 0,
   };
@@ -76,7 +81,7 @@ export function createWorld(seed, difficulty, matchSeconds) {
     const side = rng.int(0, 3);
     let x, y;
     if (side === 0) { x = rng.range(20, FIELD.width - 20); y = rng.range(14, PITCH.y - 22); }
-    else if (side === 1) { x = rng.range(20, FIELD.width - 20); y = rng.range(PITCH.y + PITCH.h + 22, FIELD.height - 14); }
+    else if (side === 1) { x = rng.range(20, FIELD.width - 20); y = rng.range(PITCH.y + PITCH.h + 22, FIELD.height - 34); }
     else if (side === 2) { x = rng.range(14, PITCH.x - 22); y = rng.range(20, FIELD.height - 20); }
     else { x = rng.range(PITCH.x + PITCH.w + 22, FIELD.width - 14); y = rng.range(20, FIELD.height - 20); }
     state.crowd.push({ x, y, color: palette[i % palette.length], phase: rng.range(0, TAU), size: 2.4 + rng.range(0, 2.2) });
@@ -203,22 +208,35 @@ function doPass(state, player, aimX, aimY, events) {
   const rise = d > 320 ? 150 : 0;
   kickBall(state, player, leadX, leadY, speed, rise);
   state.stats.passes[player.team]++;
-  events.push({ type: 'pass', team: player.team, x: player.x, y: player.y });
+  events.push({ type: 'pass', team: player.team, name: player.name, x: player.x, y: player.y });
   return true;
 }
 
-function doShoot(state, player, aimX, aimY, events) {
+function doShoot(state, player, aimX, aimY, events, power) {
   const gx = goalX(player.team);
   const gy = goalY();
   // Aim inside the mouth: the mouse (or the far post) picks the corner.
   const targetY = clamp(aimY, gy - GOAL.mouth / 2 + 12, gy + GOAL.mouth / 2 - 12);
   const d = dist(player.x, player.y, gx, gy);
   const err = (state.rng.next() - 0.5) * 2 * (player.isControlled ? 14 : 26) * (1 + state.diff.error * 4);
-  const speed = clamp(BALL.shootSpeed * (0.85 + d / 1400), 640, BALL.maxSpeed);
-  kickBall(state, player, gx, targetY + err, speed, BALL.shootRise * (0.8 + state.rng.next() * 0.5));
+  const p = power || 0; // 0 = placed shot, 1 = fully charged power shot
+  const speed = clamp(BALL.shootSpeed * (0.85 + d / 1400) * (1 + 0.35 * p), 640, BALL.maxSpeed);
+  kickBall(state, player, gx, targetY + err, speed, BALL.shootRise * (0.8 + state.rng.next() * 0.5) * (1 + 0.6 * p));
   state.stats.shots[player.team]++;
-  events.push({ type: 'shoot', team: player.team, x: player.x, y: player.y });
+  state.stats.shotMap.push({ x: player.x, y: player.y, team: player.team, scored: false });
+  events.push({ type: 'shoot', team: player.team, name: player.name, power: p, x: player.x, y: player.y });
   return true;
+}
+
+/** Launch a slide tackle: a committed lunge with a bigger steal window,
+    then a recovery beat where the tackler is slow. Missing hurts. */
+function startLunge(state, p, tx, ty) {
+  const a = angleTo(p.x, p.y, tx, ty);
+  p.lungeT = 0.32;
+  p.lungeDx = Math.cos(a);
+  p.lungeDy = Math.sin(a);
+  p.tackleCd = 1.4;
+  p.aiLunge = false;
 }
 
 /** Move a player toward (tx, ty) at up to `speed`, with acceleration. */
@@ -336,6 +354,11 @@ function aiThink(state, p, dt) {
       const t = clamp(dist(p.x, p.y, carrier.x, carrier.y) / 480, 0, 0.45);
       p.aiTx = carrier.x + carrier.vx * t;
       p.aiTy = carrier.y + carrier.vy * t;
+      // Close enough and facing him: commit to a slide tackle sometimes.
+      // A mistimed lunge leaves the presser behind, so it stays rare.
+      if (dist(p.x, p.y, carrier.x, carrier.y) < 60 && p.tackleCd <= 0 && rng.next() < 0.12) {
+        p.aiLunge = true;
+      }
     } else {
       // Goal-side cover: between the ball and our goal.
       const gx = myGoal + (p.team === 0 ? 60 : -60);
@@ -361,13 +384,28 @@ function aiThink(state, p, dt) {
 /** A goal was scored by `team`. */
 function onGoal(state, team, events) {
   state.score[team]++;
+  const scorer = state.ball.lastTouchPlayer;
+  if (scorer) {
+    state.scorers.push({
+      name: scorer.name, num: scorer.num, team,
+      minute: Math.max(0, state.matchSeconds - state.clockLeft),
+    });
+    state.lastScorer = state.scorers[state.scorers.length - 1];
+    // Mark the scorer's latest unmarked shot as the goal on the shot map.
+    for (let i = state.stats.shotMap.length - 1; i >= 0; i--) {
+      const sh = state.stats.shotMap[i];
+      if (sh.team === team && !sh.scored) { sh.scored = true; break; }
+    }
+  } else {
+    state.lastScorer = null;
+  }
   state.phase = PHASE_GOAL;
   state.phaseT = 2.4;
   state.banner = 'GOAL!';
   state.bannerSub = `${TEAMS[team].name} — ${state.score[0]} : ${state.score[1]}`;
   state.crowdExcite = 1;
   state.goalFlash = 1;
-  events.push({ type: 'goal', team, x: state.ball.x, y: state.ball.y });
+  events.push({ type: 'goal', team, name: state.ball.lastTouchPlayer ? state.ball.lastTouchPlayer.name : null, x: state.ball.x, y: state.ball.y });
   // The ball dribbles into the net and stops.
   state.ball.vx *= 0.15; state.ball.vy *= 0.15; state.ball.vz = 0;
 }
@@ -494,6 +532,16 @@ export function stepWorld(state, input, dt) {
     p.deflectCd = Math.max(0, p.deflectCd - dt);
     p.saveCd = Math.max(0, p.saveCd - dt);
     p.shootCd = Math.max(0, p.shootCd - dt);
+    p.tackleCd = Math.max(0, p.tackleCd - dt);
+    p.recoverT = Math.max(0, p.recoverT - dt);
+    // A slide tackle starts on the trigger, then carries the player forward.
+    if (p.isControlled && input.tackle && p.tackleCd <= 0 && b.owner && b.owner.team !== p.team) {
+      startLunge(state, p, b.x, b.y);
+      events.push({ type: 'lunge', team: p.team, name: p.name, x: p.x, y: p.y });
+    } else if (!p.isControlled && p.aiLunge && p.tackleCd <= 0 && b.owner && b.owner.team !== p.team) {
+      startLunge(state, p, b.x, b.y);
+      events.push({ type: 'lunge', team: p.team, name: p.name, x: p.x, y: p.y });
+    }
     // Stamina: sprint drains, everything else regens.
     const wantSprint = p.isControlled
       ? (input.sprint && (input.mx !== 0 || input.my !== 0))
@@ -505,8 +553,16 @@ export function stepWorld(state, input, dt) {
 
     const speed = PLAYER.walkSpeed * (b.owner === p ? PLAYER.dribbleFactor : 1)
       * (p.team === 1 ? state.diff.speed : 1)
-      * (p.stamina < 20 ? 0.88 : 1);
-    if (p.isControlled) {
+      * (p.stamina < 20 ? 0.88 : 1)
+      * (p.recoverT > 0 ? 0.55 : 1); // spent after a mistimed lunge
+    if (p.lungeT > 0) {
+      // Mid-lunge: committed to the line, too fast to turn.
+      p.lungeT -= dt;
+      p.vx = p.lungeDx * PLAYER.sprintSpeed * 1.85;
+      p.vy = p.lungeDy * PLAYER.sprintSpeed * 1.85;
+      p.face = Math.atan2(p.lungeDy, p.lungeDx);
+      if (p.lungeT <= 0) p.recoverT = 0.6;
+    } else if (p.isControlled) {
       const mx = input.mx || 0, my = input.my || 0;
       if (mx !== 0 || my !== 0) {
         const a = Math.atan2(my, mx);
@@ -546,19 +602,35 @@ export function stepWorld(state, input, dt) {
 
   // --- human actions ------------------------------------------------------
   const ctrl = state.controlled;
-  if (ctrl && b.owner === ctrl && ctrl.kickCd <= 0 && state.phase === PHASE_PLAY) {
-    if (input.pass) {
-      const ax = input.hasAim ? input.aimX : ctrl.x + Math.cos(ctrl.face) * 220;
-      const ay = input.hasAim ? input.aimY : ctrl.y + Math.sin(ctrl.face) * 220;
-      doPass(state, ctrl, ax, ay, events);
-    } else if (input.shoot) {
+  if (ctrl && b.owner === ctrl && state.phase === PHASE_PLAY) {
+    // Hold X (or the right mouse button) to charge a power shot; releasing
+    // fires it. A quick tap still shoots at normal power, so the old
+    // tap-to-shoot never breaks.
+    if (input.shootHold && ctrl.kickCd <= 0) {
+      ctrl.shotCharge = Math.min(1, ctrl.shotCharge + dt / 0.6);
+    } else if (ctrl.shotCharge > 0 && ctrl.kickCd <= 0) {
+      const power = ctrl.shotCharge;
+      ctrl.shotCharge = 0;
       const gx = goalX(ctrl.team);
       const farPost = goalY() + (ctrl.y > goalY() ? -1 : 1) * (GOAL.mouth / 2 - 26);
       const ax = input.hasAim ? input.aimX : gx;
       const ay = input.hasAim ? input.aimY : farPost;
-      doShoot(state, ctrl, ax, ay, events);
+      doShoot(state, ctrl, ax, ay, events, power);
+    } else if (input.shoot && ctrl.kickCd <= 0) {
+      const gx = goalX(ctrl.team);
+      const farPost = goalY() + (ctrl.y > goalY() ? -1 : 1) * (GOAL.mouth / 2 - 26);
+      const ax = input.hasAim ? input.aimX : gx;
+      const ay = input.hasAim ? input.aimY : farPost;
+      doShoot(state, ctrl, ax, ay, events, 0);
+    } else if (input.pass && ctrl.kickCd <= 0) {
+      const ax = input.hasAim ? input.aimX : ctrl.x + Math.cos(ctrl.face) * 220;
+      const ay = input.hasAim ? input.aimY : ctrl.y + Math.sin(ctrl.face) * 220;
+      doPass(state, ctrl, ax, ay, events);
     }
+    if (ctrl.kickCd > 0) ctrl.shotCharge = 0;
   }
+  // A charge fizzles the moment the ball is lost.
+  if (ctrl && b.owner !== ctrl) ctrl.shotCharge = 0;
 
   // --- AI carrier actions ---------------------------------------------------
   for (const p of state.players) {
@@ -569,7 +641,10 @@ export function stepWorld(state, input, dt) {
         const gy = goalY();
         const aimY = clamp(gy + (p.y > gy ? -1 : 1) * (GOAL.mouth / 2 - 30) + (state.rng.next() - 0.5) * 40,
           gy - GOAL.mouth / 2 + 10, gy + GOAL.mouth / 2 - 10);
-        doShoot(state, p, gx, aimY, events);
+        // Long-range efforts get a charged boot; close ones stay placed.
+        const dGoal = dist(p.x, p.y, gx, gy);
+        const power = dGoal > 300 ? 0.3 + state.rng.next() * 0.4 : 0;
+        doShoot(state, p, gx, aimY, events, power);
         p.aiShoot = false;
         p.shootCd = 2.4; // one shot, then shape the next move instead of blasting again
       } else if (p.aiPass) {
@@ -637,7 +712,7 @@ export function stepWorld(state, input, dt) {
             b.vx = Math.cos(a) * 420; b.vy = Math.sin(a) * 420; b.vz = 130;
             b.lastTouch = p.team; b.lastTouchPlayer = p;
             state.stats.saves[p.team]++;
-            events.push({ type: 'save', team: p.team, x: b.x, y: b.y });
+            events.push({ type: 'save', team: p.team, name: p.name, x: b.x, y: b.y });
             p.saveCd = 0.5;
           } else {
             // Beaten: the keeper dives the wrong way and the ball flies on.
@@ -701,13 +776,17 @@ export function stepWorld(state, input, dt) {
     for (const p of state.players) {
       if (p.team === carrier.team || p.role === 'GK' || p.stealCd > 0) continue;
       const d = dist(p.x, p.y, carrier.x, carrier.y);
-      if (d < PLAYER.stealRadius) {
+      // A lunging tackler reaches further and wins more often — the price
+      // is the recovery beat afterwards if he misses.
+      const reach = PLAYER.stealRadius * (p.lungeT > 0 ? 1.45 : 1);
+      const chance = p.lungeT > 0 ? 0.55 : PLAYER.stealChance;
+      if (d < reach) {
         const facing = Math.cos(angleTo(p.x, p.y, carrier.x, carrier.y) - p.face) > 0.2;
-        if (facing && state.rng.next() < PLAYER.stealChance) {
+        if (facing && state.rng.next() < chance) {
           b.owner = p; b.lastTouch = p.team; b.lastTouchPlayer = p;
           b.vx = p.vx; b.vy = p.vy;
           state.stats.tackles[p.team]++;
-          events.push({ type: 'tackle', team: p.team, x: p.x, y: p.y });
+          events.push({ type: 'tackle', team: p.team, name: p.name, x: p.x, y: p.y });
           p.stealCd = PLAYER.stealCooldown;
           break;
         }
@@ -736,8 +815,11 @@ export function startMatch(state) {
   state.stats = {
     shots: [0, 0], passes: [0, 0], passesDone: [0, 0],
     possession: [0, 0], saves: [0, 0], tackles: [0, 0],
+    shotMap: [],
   };
   state.result = null;
+  state.scorers = [];
+  state.lastScorer = null;
   state.crowdExcite = 0;
   state.goalFlash = 0;
   resetKickoff(state, 0, true);

@@ -96,7 +96,7 @@ async function main() {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    const shotNames = { menu: '1-start.jpg', play: '2-play.jpg', goal: '3-goal.jpg', end: '4-end.jpg' };
+    const shotNames = { menu: '2-menu.jpg', play: '1-action.jpg', goal: '3-goal.jpg', end: '4-end.jpg' };
     for (const shot of shotsArg) {
       cdp.errors = [];
       await cdp.send('Page.navigate', { url: `${BASE}?shot=${shot}&seed=1` });
